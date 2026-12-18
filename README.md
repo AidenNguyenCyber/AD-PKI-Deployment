@@ -1,15 +1,15 @@
 # AD PKI Deployment
 
 **Two-Tier Certificate Authority Infrastructure**  
-Microsoft Software & Systems Academy (MSSA) — Server and Cloud Administration
+Microsoft Software & Systems Academy (MSSA) | Server and Cloud Administration
 
 ![Two-tier AD PKI illustrated cover: offline Root CA and issuing CA](images/pki-cover.jpg)
 
-## Project Overview
+## Overview
 
 I deployed a two-tier Public Key Infrastructure (PKI) using Windows Server and Active Directory Certificate Services (AD CS) in a simulated Contoso environment. The goal was to support centralized certificate management while keeping the most sensitive certificate authority offline.
 
-### Business Scenario
+### Lab scenario
 
 As more internal services use certificates, managing trust and revocation by hand becomes difficult. Contoso needed an issuing CA for regular certificate operations without leaving the Root CA and its private key exposed all the time.
 
@@ -32,7 +32,7 @@ My approach was to configure a **standalone offline Root CA**, have it sign an *
 
 ![Conceptual illustration of a two-tier PKI with offline Root CA, issuing CA, and domain infrastructure](images/pki-architecture.jpg)
 
-*The illustration explains the design. The screenshots below show the actual lab configuration; client certificate validation was not independently tested.*
+*The illustration shows the design; the screenshots below record the lab configuration.*
 
 ---
 
@@ -48,9 +48,7 @@ I installed AD CS on `CA-SVR1` and configured a **Standalone Root CA** named `Co
 
 ![Root CA RSA 4096-bit key and SHA256 configuration](images/01-root-ca-cryptography.png)
 
-I used a standalone CA because the Root CA did not need Active Directory integration for everyday certificate issuance. Its RSA 4096 key and SHA256 signing configuration matter because the subordinate CA receives its certificate from this trust anchor.
-
-The Root CA is the trust anchor for the hierarchy. Its private key signs the subordinate CA certificate, so I set up the issuing tier separately rather than using the Root CA for everyday certificate requests.
+The Root CA signs the subordinate CA's certificate and serves as the trust anchor. It does not need Active Directory integration for that role. I kept everyday certificate issuance on the separate issuing CA so the root could remain offline.
 
 ## 2. Configure CDP and AIA
 
@@ -83,9 +81,7 @@ I imported `RootCA.cer` into the server's trusted root store, prepared the publi
 
 ![ContosoRootCA issuing the subordinate CA certificate using SubCA template](images/04-subordinate-certificate-issued.png)
 
-The Root CA issued the request as **Request ID 3**, using the **SubCA** template. This is the step that connects the issuing CA to the Root CA's trust hierarchy.
-
-The actual request ID differed from the lab example, so I checked the request itself instead of relying on the number. Once signed, the subordinate CA had a certificate linking it to the Root CA rather than forming a separate trust hierarchy.
+The Root CA issued **Request ID 3** using the **SubCA** template, linking the issuing CA to the root's trust hierarchy. The instructions used a different request ID, so I checked the request details before issuing the certificate.
 
 ## 4. Start the Issuing CA and Secure the Root
 
@@ -107,9 +103,7 @@ I imported `RootCA.cer` into that policy.
 
 ![Certificate Import Wizard confirming successful Root CA import in Group Policy](images/06-group-policy-root-trust.png)
 
-The Certificate Import Wizard reported **“The import was successful.”** This confirms the policy configuration step, not that trust was applied and validated on a separate client.
-
-A successful GPO import is different from proving that a workstation received the certificate. In a production deployment, I would refresh policy on a representative client, inspect its trusted root store, and validate the certificate chain.
+The Certificate Import Wizard reported **“The import was successful.”** I had added the root certificate to the GPO. The remaining client check would be to refresh policy, inspect the trusted root store, and validate the certificate chain.
 
 ---
 
@@ -123,11 +117,9 @@ Three issues came up during the deployment:
 | **Administrative share access failed** | A connection problem interrupted access to `\\LON-SVR1\C$`. The workflow later continued, but the exact cause was not established. |
 | **Request ID differed from the lab instructions** | The instructions referenced ID 2; my environment used ID 3. I verified the actual subordinate request rather than relying on the example ID. |
 
-The main lesson was that certificate deployment also depends on basic Windows infrastructure: role services, DNS, file access, and careful verification.
+The share-access problem interrupted the certificate work, so I had to check the supporting Windows services and file access as well as the CA settings. The request ID mismatch was a smaller issue, but checking it avoided acting on the wrong request.
 
-The temporary share-access problem showed that supporting infrastructure can interrupt the deployment even when certificate settings are correct. The request ID mismatch was another reminder to check the actual environment rather than blindly follow the lab instructions.
-
-## Results and Impact
+## Results
 
 | Component | Observed result |
 |---|---|
@@ -138,11 +130,9 @@ The temporary share-access problem showed that supporting infrastructure can int
 | Root CA exposure | `CA-SVR1` shut down after configuration |
 | Group Policy trust | Root certificate import succeeded |
 
-The lab established the core components of a **two-tier Windows PKI**. The design separates the protected Root CA from regular issuance work and provides a centralized way to configure certificate trust in Active Directory.
+The two-tier PKI was configured with an offline Root CA, an issuing CA for regular requests, and a GPO for distributing root trust. CDP and AIA pointed clients to the published certificate and revocation information.
 
-**Practical value:** Keeping the Root CA offline limits routine exposure of its private key. The issuing CA can support normal certificate operations, Group Policy provides centralized trust distribution, and CDP/AIA settings provide locations for certificate-chain and revocation information.
-
-**Validation limits:** I did not capture independent tests of the HTTP CDP/AIA endpoints or certificate trust on a domain client. Those would be the next checks in a production deployment.
+I did not retain independent test results for the HTTP CDP/AIA endpoints or certificate trust on a domain client. The screenshots cover the server and policy configuration.
 
 ## What I Took Away
 
