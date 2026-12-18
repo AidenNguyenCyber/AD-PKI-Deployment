@@ -7,7 +7,7 @@ Microsoft Software & Systems Academy (MSSA) | Server and Cloud Administration
 
 ## Overview
 
-I deployed a two-tier Public Key Infrastructure (PKI) using Windows Server and Active Directory Certificate Services (AD CS) in a simulated Contoso environment. The goal was to support centralized certificate management while keeping the most sensitive certificate authority offline.
+I deployed a two-tier Public Key Infrastructure (PKI) using Windows Server and Active Directory Certificate Services (AD CS) in a simulated Contoso environment. The design centralizes certificate management and keeps the Root CA offline between maintenance tasks.
 
 ### Lab scenario
 
@@ -15,7 +15,7 @@ As more internal services use certificates, managing trust and revocation by han
 
 Without centralized management, certificate issuance and trust settings could become inconsistent. The Root CA's private key also presents a security risk: if it were compromised, certificates trusted under that root could be affected.
 
-My approach was to configure a **standalone offline Root CA**, have it sign an **Active Directory-integrated subordinate CA**, and use Group Policy to configure Root CA trust distribution. I also configured locations for clients to find certificate and revocation information.
+I configured a **standalone offline Root CA** to sign an **Active Directory-integrated subordinate CA**, then used Group Policy to configure Root CA trust distribution. I also configured locations where clients could retrieve certificate and revocation information.
 
 **Technologies:** Windows Server 2025, AD CS, Active Directory, Group Policy, DNS, HTTP certificate distribution, RSA, SHA256
 
@@ -57,7 +57,7 @@ I configured two extensions on `ContosoRootCA`, both using an HTTP location unde
 - **CDP (CRL Distribution Point):** Tells clients where to find certificate revocation information.
 - **AIA (Authority Information Access):** Helps clients locate issuing CA certificates when building a trust chain.
 
-CDP and AIA address separate parts of validation. A certificate might be revoked before it expires, and a client needs information about that status. Building a certificate chain can also require locating the certificate of the issuing CA.
+Clients need both revocation information and the certificates used to build a trust chain. CDP supplies a location for the revocation list; AIA identifies a location for the issuing CA certificate. A certificate can be revoked before its expiration date, so its validity period alone does not establish that it should still be trusted.
 
 ![Certificate Revocation List distribution point settings](images/02-cdp-configuration.png)
 
@@ -95,7 +95,7 @@ After the subordinate CA was configured, I **shut down `CA-SVR1`**. The issuing 
 
 ## 5. Distribute Root CA Trust with Group Policy
 
-Domain computers also need to trust the Root CA. Rather than import its certificate on each machine separately, I configured the **Default Domain Policy** on `LON-DC1`:
+To distribute the Root CA certificate to domain computers, I configured the **Default Domain Policy** on `LON-DC1`:
 
 `Computer Configuration → Policies → Windows Settings → Security Settings → Public Key Policies → Trusted Root Certification Authorities`
 
@@ -111,13 +111,13 @@ The Certificate Import Wizard reported **“The import was successful.”** I ha
 
 Three issues came up during the deployment:
 
-| Issue | What I did / learned |
+| Issue | Investigation and action |
 |---|---|
 | **Web Enrollment was unavailable** | Checked AD CS role services and found the optional Web Enrollment component missing. Addressed the missing role service separately. |
 | **Administrative share access failed** | A connection problem interrupted access to `\\LON-SVR1\C$`. The workflow later continued, but the exact cause was not established. |
 | **Request ID differed from the lab instructions** | The instructions referenced ID 2; my environment used ID 3. I verified the actual subordinate request rather than relying on the example ID. |
 
-The share-access problem interrupted the certificate work, so I had to check the supporting Windows services and file access as well as the CA settings. The request ID mismatch was a smaller issue, but checking it avoided acting on the wrong request.
+The share-access problem required checking Windows services and file access alongside the CA settings. Verifying the actual request ID kept the signing step tied to the correct subordinate request.
 
 ## Results
 
@@ -134,10 +134,10 @@ The two-tier PKI was configured with an offline Root CA, an issuing CA for regul
 
 I did not retain independent test results for the HTTP CDP/AIA endpoints or certificate trust on a domain client. The screenshots cover the server and policy configuration.
 
-## What I Took Away
+## Trust and certificate validation
 
-Before this lab, I understood certificates mainly as something services use for trust and encryption. This project helped me understand the infrastructure behind them: how a Root CA signs an issuing CA, why the Root CA is kept offline, and how Group Policy and certificate distribution locations support the environment.
+The Root CA signs the issuing CA and remains the trust anchor for certificates issued beneath it. Keeping that root offline limits its exposure while the issuing CA handles regular certificate operations. Group Policy distributes the root certificate, and the HTTP locations make certificate and revocation information available to clients.
 
-I also learned that issuing a certificate is only one part of PKI deployment. Trust distribution and client-side validation need their own checks before an environment can be considered ready for production.
+The remaining deployment checks are to confirm that clients receive the root certificate, can retrieve the CDP/AIA files, and successfully validate an issued certificate's chain and revocation status. Those checks are needed before treating the configuration as ready for production.
 
-**Skills practiced:** Windows Server · AD CS · Two-tier PKI · Certificate Trust · RSA/SHA256 · CDP/CRL · AIA · Group Policy · Infrastructure Troubleshooting
+**Technical scope:** Windows Server · AD CS · Two-tier PKI · Certificate Trust · RSA/SHA256 · CDP/CRL · AIA · Group Policy · Infrastructure Troubleshooting
